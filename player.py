@@ -1,4 +1,4 @@
-from typing import List, Tuple, Union
+import sys
 
 import utils
 from card import Card, Suit
@@ -11,14 +11,15 @@ RANK_ORDER = {'X1': 0, 'X2': 0, 'A': 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8
 class Player:
     name: str
     points: int
-    cards: List[Card]
-    win_streak = 0
+    cards: list[Card]
+    win_streak: int
 
 
     def __init__(self, name: str):
         self.name = name
         self.points = 0
         self.cards = []
+        self.win_streak = 0
 
 
     def reset(self) -> None:
@@ -26,7 +27,7 @@ class Player:
 
 
     def discard_card(self, discard: Card) -> None:
-        if not isinstance(discard, Card) or discard is None or discard not in self.cards:
+        if not isinstance(discard, Card) or discard not in self.cards:
             return
         self.cards.remove(discard)
 
@@ -40,7 +41,7 @@ class Player:
         return sum([card.value() for card in self.cards])
 
 
-    def get_discard_options(self) -> List[Union[Card, List[Card]]]:
+    def get_discard_options(self) -> list[Card | list[Card]]:
         discard_options = []
 
         # Check for multiple cards of the same rank and suit
@@ -77,7 +78,7 @@ class Player:
         for suit in suit_count:
             if suit == Suit.Joker:
                 continue
-            if suit_count[suit] >= 3 or (suit_count[suit] >= 2 and suit.Joker in suit_count):
+            if suit_count[suit] >= 3 or (suit_count[suit] >= 2 and Suit.Joker in suit_count):
                 # Get all cards of the same suit. Cards are in order
                 matching_suit_cards = [c for c in self.cards if c.suit == suit]
 
@@ -85,7 +86,7 @@ class Player:
                 for i in range(len(matching_suit_cards) - 1):
                     possible_sequence = [matching_suit_cards[i]]
                     j = i
-                    joker_count = suit_count[suit.Joker] if suit.Joker in suit_count else 0
+                    joker_count = suit_count[Suit.Joker] if Suit.Joker in suit_count else 0
 
                     while j < len(matching_suit_cards) - 1:
                         # Check the difference between the current card and the next
@@ -120,7 +121,7 @@ class Player:
         return discard_options
 
 
-    def choose_action(self, yaniv_total: float, pickup_options: List[Card]) -> GameState:
+    def choose_action(self, yaniv_total: float, pickup_options: list[Card]) -> GameState:
         game_menu = '{player}\nCurrent Top of Discard Pile: {discard}\n\nWhat would you like to do?\n{menu}'
         menu_options = '[D] Discard card(s)\n[Q] Quit'
         yaniv_menu_options = '[D] Discard card(s)\n[C] Call Yaniv\n[Q] Quit'
@@ -137,11 +138,11 @@ class Player:
             print('Are you sure? Y/N')
             choice = utils.get_menu_choice({'Y', 'N'})
             if choice == 'Y':
-                exit(0)
+                sys.exit(0)
         return GameState.ChooseAction
 
 
-    def do_turn(self, pickup_options: List[Card], yaniv_total: float) -> Tuple[Union[Card, List[Card]], int]:
+    def do_turn(self, pickup_options: list[Card], yaniv_total: float) -> tuple[Card | list[Card], int]:
         # Get the discard options for the player
         discard_options = self.get_discard_options()
         print(self)

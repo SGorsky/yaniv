@@ -1,5 +1,4 @@
 from enum import auto, Enum
-from typing import Set
 
 
 class GameState(Enum):
@@ -9,7 +8,7 @@ class GameState(Enum):
     ComputerTurn = auto()
 
 
-def get_menu_choice(valid_choices: Set) -> str:
+def get_menu_choice(valid_choices: set[str]) -> str:
     while True:
         choice = input()
         if choice.upper().strip() in valid_choices:

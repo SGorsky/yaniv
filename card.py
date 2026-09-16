@@ -1,5 +1,5 @@
+from dataclasses import dataclass
 from enum import Enum, auto
-from typing import Union
 
 
 class Suit(Enum):
@@ -10,9 +10,10 @@ class Suit(Enum):
     Joker = auto()
 
 
+@dataclass(frozen=True, slots=True)
 class Card:
     suit: Suit
-    rank: Union[str, int]
+    rank: str | int
 
     # X = Joker
     __rank_val_dict = {'10': 10, 'J': 10, 'Q': 10, 'K': 10, 'A': 1, 'X1': 0, 'X2': 0}
@@ -22,11 +23,6 @@ class Card:
         Suit.Clubs: '♣',
         Suit.Spades: '♠',
     }
-
-
-    def __init__(self, suit: Suit, rank: Union[str, int]):
-        self.suit = suit
-        self.rank = rank
 
 
     def value(self) -> int:
@@ -44,15 +40,5 @@ class Card:
         return '🤡🃏'
 
 
-    def __eq__(self, __value):
-        if isinstance(__value, Card):
-            return __value.suit == self.suit and __value.rank == self.rank
-        return False
-
-
-    def __hash__(self):
-        return hash((self.rank, self.suit))
-
-
-    def __repr__(self):
+    def __repr__(self) -> str:
         return self.__str__()

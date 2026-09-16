@@ -1,6 +1,6 @@
 import random
+import sys
 import time
-from typing import List
 
 from card import Card, Suit
 from computer import Computer
@@ -9,29 +9,30 @@ from utils import GameState
 
 
 class Yaniv:
-    deck: List[Card] = list()
-    trash: List[Card] = list()
-    pickup_options: List[Card]
-    num_comp_players: int = 3
-    players_list: List[Player] = list()
-    eliminated_players: List[Player] = list()
+    deck: list[Card]
+    trash: list[Card]
+    pickup_options: list[Card]
+    players_list: list[Player]
+    eliminated_players: list[Player]
     yaniv_total: int
     cur_turn: int
     state: GameState
     ASSAF_PENALTY = 20
 
 
-    def __init__(self, player_name: str, yaniv_total=7, computer_difficulty: List[int] = None):
-        self.yaniv_total = yaniv_total
-        user = Player(player_name)
-        self.players_list.append(user)
+    def __init__(self, player_name: str, yaniv_total: int=7, computer_difficulty: list[int] | None = None):
+        if not computer_difficulty:
+            computer_difficulty = [2, 3]
 
-        if computer_difficulty is not None and isinstance(computer_difficulty, list) and len(computer_difficulty) > 0:
-            for i in range(len(computer_difficulty)):
-                self.players_list.append(Computer(f'Computer {i + 1}', computer_difficulty[i]))
-        else:
-            for i in range(len(computer_difficulty)):
-                self.players_list.append(Computer(f'Computer {i + 1}', 3))
+        self.deck = []
+        self.trash = []
+        self.players_list = []
+        self.eliminated_players = []
+        self.yaniv_total = yaniv_total
+
+        self.players_list.append(Player(player_name))
+        for i, level in enumerate(computer_difficulty):
+            self.players_list.append(Computer(f'Computer {i + 1}', level))
 
         # random.shuffle(self.players_list)
         for p in self.players_list:
@@ -193,7 +194,7 @@ class Yaniv:
         # If all players have been eliminated, declare a winner
         if len(self.players_list) == 1:
             print(f'{self.players_list[0].name.upper()} WINS!')
-            exit(0)
+            sys.exit(0)
         else:
             winning_player_index = self.players_list.index(winner)
             self.new_round(winning_player_index)
@@ -212,5 +213,8 @@ class Yaniv:
 
 
 if __name__ == '__main__':
+    # The card faces are non-ASCII, so don't depend on the console's locale encoding.
+    sys.stdout.reconfigure(encoding='utf-8')
+
     yaniv = Yaniv('Player', computer_difficulty=[2, 3])
     yaniv.play()

@@ -1,6 +1,5 @@
 import random
 from itertools import combinations
-from typing import List, Tuple, Union, Set, Optional
 
 from card import Card, Suit
 from player import Player
@@ -8,12 +7,12 @@ from utils import GameState
 
 
 class Computer(Player):
-    __deck: Set[Card]
+    __deck: set[Card]
     __deck_total: int
     __level: int
     __memory: dict
-    __memory_chance: int
-    __trash_memory: List[Card]
+    __memory_chance: float
+    __trash_memory: list[Card]
 
     # In a full deck, the average value of a randomly drawn card is ~6.3
     __AVG_RAND_CARD_VAL = 6.296296296
@@ -36,7 +35,7 @@ class Computer(Player):
             self.__deck_total = 340
 
 
-    def initialize_memory(self, other_players: List[str]) -> None:
+    def initialize_memory(self, other_players: list[str]) -> None:
         if self.__level >= 3:
             self.__memory = {p: {'num_cards': 5, 'hand': [], 'discard': [], 'pickup': []} for p in other_players if p != self.name}
 
@@ -63,7 +62,7 @@ class Computer(Player):
         self.observe(new_card)
 
 
-    def observe(self, discard: Union[Card, List[Card]], pickup: Optional[Union[Card, str]] = None, player_name: str = None) -> None:
+    def observe(self, discard: Card | list[Card], pickup: Card | str | None = None, player_name: str | None = None) -> None:
         if self.__level <= 2:
             return
 
@@ -88,7 +87,7 @@ class Computer(Player):
                 self.__memory[player_name]['pickup'].append(pickup)
 
 
-    def choose_action(self, yaniv_total: float, pickup_options: List[Card]) -> GameState:
+    def choose_action(self, yaniv_total: float, pickup_options: list[Card]) -> GameState:
         if self.calc_hand_value() <= yaniv_total:
             if self.__level == 3:
                 if self.calc_hand_value() == 0:
@@ -141,7 +140,7 @@ class Computer(Player):
         return valid_combos / total_combos
 
 
-    def __get_new_discard_options(self, discard_options: List[Union[Card, List[Card]]], new_card: Card) -> List[List[Card]]:
+    def __get_new_discard_options(self, discard_options: list[Card | list[Card]], new_card: Card) -> list[list[Card]]:
         self.pickup_card(new_card)
         new_discard_options = self.get_discard_options()
         self.discard_card(new_card)
@@ -157,7 +156,7 @@ class Computer(Player):
 
 
     @staticmethod
-    def __evaluate_discards(discard_options: List[Union[Card, List[Card]]]) -> Tuple[List[int], int]:
+    def __evaluate_discards(discard_options: list[Card | list[Card]]) -> tuple[list[int], int]:
         # Go through the Computer's hand and find the discard value of each of the options
         # Find the biggest discard option
         discard_value = []
@@ -176,7 +175,7 @@ class Computer(Player):
         return max_index, max_discard
 
 
-    def do_turn(self, pickup_options: List[Card], yaniv_total: float) -> Tuple[Union[Card, List[Card]], int]:
+    def do_turn(self, pickup_options: list[Card], yaniv_total: float) -> tuple[Card | list[Card], int]:
         # Get the discard options
         discard_options = self.get_discard_options()
         if self.__level == 3:
