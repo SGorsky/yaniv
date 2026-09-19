@@ -121,12 +121,12 @@ class Player:
         return discard_options
 
 
-    def choose_action(self, yaniv_total: float, pickup_options: list[Card]) -> GameState:
+    def choose_action(self, pickup_options: list[Card]) -> GameState:
         game_menu = '{player}\nCurrent Top of Discard Pile: {discard}\n\nWhat would you like to do?\n{menu}'
         menu_options = '[D] Discard card(s)\n[Q] Quit'
         yaniv_menu_options = '[D] Discard card(s)\n[C] Call Yaniv\n[Q] Quit'
 
-        can_call_yaniv = self.calc_hand_value() <= yaniv_total
+        can_call_yaniv = self.calc_hand_value() <= utils.YANIV_TOTAL
         print(game_menu.format(player=self, discard=pickup_options, menu=yaniv_menu_options if can_call_yaniv else menu_options))
 
         choice = utils.get_menu_choice({'D', 'C', 'Q'} if can_call_yaniv else {'D', 'Q'})
@@ -142,7 +142,7 @@ class Player:
         return GameState.ChooseAction
 
 
-    def do_turn(self, pickup_options: list[Card], yaniv_total: float) -> tuple[Card | list[Card], int]:
+    def do_turn(self, pickup_options: list[Card]) -> tuple[Card | list[Card], int]:
         # Get the discard options for the player
         discard_options = self.get_discard_options()
         print(self)
@@ -190,8 +190,8 @@ class Player:
         if self.win_streak == 3:
             self.win_streak = 0
             print(f'{self.name} won 3 times in a row. -5 points')
+            print(f'{self.name}: {self.points} - 5 = {self.points - 5}')
             self.points -= 5
-            print(f'{self.name}: {self.points - 5} - 5 = {self.points}')
 
 
     def __str__(self) -> str:

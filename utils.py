@@ -1,5 +1,8 @@
 from enum import auto, Enum
 
+ASSAF_PENALTY = 20
+YANIV_TOTAL = 7
+
 
 class GameState(Enum):
     ChooseAction = auto()

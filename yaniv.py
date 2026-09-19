@@ -5,7 +5,7 @@ import time
 from card import Card, Suit
 from computer import Computer
 from player import Player
-from utils import GameState
+from utils import ASSAF_PENALTY, GameState
 
 
 class Yaniv:
@@ -14,13 +14,11 @@ class Yaniv:
     pickup_options: list[Card]
     players_list: list[Player]
     eliminated_players: list[Player]
-    yaniv_total: int
     cur_turn: int
     state: GameState
-    ASSAF_PENALTY = 20
 
 
-    def __init__(self, player_name: str, yaniv_total: int=7, computer_difficulty: list[int] | None = None):
+    def __init__(self, player_name: str, computer_difficulty: list[int] | None = None):
         if not computer_difficulty:
             computer_difficulty = [2, 3]
 
@@ -28,7 +26,6 @@ class Yaniv:
         self.trash = []
         self.players_list = []
         self.eliminated_players = []
-        self.yaniv_total = yaniv_total
 
         self.players_list.append(Player(player_name))
         for i, level in enumerate(computer_difficulty):
@@ -87,7 +84,7 @@ class Yaniv:
     def player_discard_pickup(self):
         player = self.players_list[self.cur_turn]
 
-        discard_choice, pickup_choice = player.do_turn(self.pickup_options, self.yaniv_total)
+        discard_choice, pickup_choice = player.do_turn(self.pickup_options)
 
         if pickup_choice > len(self.pickup_options):
             # If the pickup choice is draw from the deck, remove the top card from the deck and add it to your hand
@@ -125,7 +122,7 @@ class Yaniv:
 
         # Remove the discarded cards from the player's hand and add them to the trash
         if isinstance(discard_choice, list):
-            # If multiple cards were discarded, only keep the first and second
+            # If multiple cards were discarded, only keep the first and last
             for d in discard_choice:
                 player.discard_card(d)
                 self.trash.append(d)
@@ -165,14 +162,14 @@ class Yaniv:
 
         print('')
         if winning_player_index is not None:
-            print(f'{winner.name} called Assaf! {self.players_list[self.cur_turn].name} is penalized an additional {self.ASSAF_PENALTY} points')
+            print(f'{winner.name} called Assaf! {self.players_list[self.cur_turn].name} is penalized an additional {ASSAF_PENALTY} points')
 
         for p in self.players_list:
             if p == winner:
                 p.apply_win_streak()
                 continue
             if p == self.players_list[self.cur_turn]:
-                p.add_points(self.ASSAF_PENALTY)
+                p.add_points(ASSAF_PENALTY)
             else:
                 p.add_points()
 
@@ -185,11 +182,14 @@ class Yaniv:
         print('====================\n')
 
         # If a player goes over 100 points, they lose and are eliminated from the game
-        for p in self.players_list:
-            if p.points > 100:
-                print(f'{p.name} is eliminated')
-                self.eliminated_players.append(p)
-                self.players_list.remove(p)
+        i = 0
+        while i < len(self.players_list):
+            if self.players_list[i].points > 100:
+                print(f'{self.players_list[i].name} is eliminated')
+                self.eliminated_players.append(self.players_list[i])
+                self.players_list.remove(self.players_list[i])
+                i -= 1
+            i += 1
 
         # If all players have been eliminated, declare a winner
         if len(self.players_list) == 1:
@@ -205,7 +205,7 @@ class Yaniv:
     def play(self):
         while True:
             if self.state == GameState.ChooseAction:
-                self.state = self.players_list[self.cur_turn].choose_action(self.yaniv_total, self.pickup_options)
+                self.state = self.players_list[self.cur_turn].choose_action(self.pickup_options)
             elif self.state == GameState.DiscardPickup:
                 self.player_discard_pickup()
             elif self.state == GameState.CallYaniv:
