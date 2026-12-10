@@ -1,9 +1,29 @@
+import math
 import random
-from itertools import combinations
 
 from card import Card, Suit
-from player import Player
-from utils import GameState
+from player import RANK_ORDER, Player
+from utils import ASSAF_PENALTY, GameState, YANIV_TOTAL
+
+MEMORY_CHANCE_BY_LEVEL = {3: 0.3, 4: 0.6, 5: 1.0}
+
+FULL_DECK_TOTAL = 340
+MAX_CARD_VALUE = 10
+HAND_SIZE = 5
+
+# How far above their recent single discards an opponent might still be holding, to allow
+# for a high card kept back because it is part of a developing set or run, and how many
+# turns back to look for that evidence. Both are tuned against measured Assaf rates.
+HIGH_CARD_SLACK = 1
+DISCARD_LOOKBACK = 2
+
+# When weighing how much a discard helps the next player, a card that pairs one of theirs
+# lets them shed its full value next turn; one that extends a run is a partial step there.
+PAIR_WEIGHT = 1.0
+RUN_WEIGHT = 0.5
+RUN_REACH = 2
+
+RANK_LIST = ['A', 2, 3, 4, 5, 6, 7, 8, 9, 10, 'J', 'Q', 'K']
 
 
 class Computer(Player):
@@ -11,33 +31,40 @@ class Computer(Player):
     __deck_total: int
     __level: int
     __memory: dict
+    __next_player: str | None
     __memory_chance: float
-    __trash_memory: list[Card]
 
     # In a full deck, the average value of a randomly drawn card is ~6.3
     __AVG_RAND_CARD_VAL = 6.296296296
 
+    # Once an opponent is at least this likely to be able to end the round, stop picking
+    # up cards to build a set for a future turn - that turn may never come.
+    __SPECULATION_THREAT_LIMIT = 0.5
+
 
     # Level 1 = Random actions
     # Level 2 = Optimal actions (discard higher cards, sequences, doubles, triples, favor drawing lower cards)
-    # Level 3 = Optimal actions but remembers what was discarded/picked up 30% of the time
-    # Level 4 = Optimal actions but remembers what was discarded/picked up 60% of the time
-    # Level 5 = Optimal actions but remembers what was discarded/picked up 100% of the time
+    # Level 3+ = Level 2, plus counting cards at the probability given by RECALL_BY_LEVEL
 
     def __init__(self, name: str, level: int):
         super().__init__(name)
         self.__level = level
-
-        if level >= 3:
-            memory_chance_dict = {3: 0.3, 4: 0.6, 5: 1}
-            self.__memory_chance = memory_chance_dict.get(level, 1)
-            self.__deck = set()
-            self.__deck_total = 340
+        self.__memory_chance = MEMORY_CHANCE_BY_LEVEL.get(level, 1.0)
+        self.__memory = {}
+        self.__next_player = None
+        self.__deck = set()
+        self.__deck_total = FULL_DECK_TOTAL
 
 
     def initialize_memory(self, other_players: list[str]) -> None:
         if self.__level >= 3:
-            self.__memory = {p: {'num_cards': 5, 'hand': [], 'discard': [], 'pickup': []} for p in other_players if p != self.name}
+            self.__memory = {p: {'num_cards': HAND_SIZE, 'hand': [], 'discard': [], 'pickup': []} for p in other_players if p != self.name}
+
+            # Whatever we throw is offered to the player after us before anyone else, so
+            # it matters which one that is.
+            if self.name in other_players:
+                seat = other_players.index(self.name)
+                self.__next_player = other_players[(seat + 1) % len(other_players)]
 
 
     def reset(self):
@@ -46,12 +73,10 @@ class Computer(Player):
         if self.__level >= 3:
             self.__memory.clear()
             self.__deck.clear()
-            self.__deck_total = 340
-
-            rank_list = ['A', 2, 3, 4, 5, 6, 7, 8, 9, 10, 'J', 'Q', 'K']
+            self.__deck_total = FULL_DECK_TOTAL
 
             for suit in [Suit.Diamonds, Suit.Hearts, Suit.Clubs, Suit.Spades]:
-                for rank in rank_list:
+                for rank in RANK_LIST:
                     self.__deck.add(Card(suit, rank))
             self.__deck.add(Card(Suit.Joker, 'X1'))
             self.__deck.add(Card(Suit.Joker, 'X2'))
@@ -59,7 +84,17 @@ class Computer(Player):
 
     def pickup_card(self, new_card: Card) -> None:
         super().pickup_card(new_card)
-        self.observe(new_card)
+        self.__mark_seen(new_card)
+
+
+    def __recalls(self) -> bool:
+        return self.__memory_chance >= 1.0 or random.random() < self.__memory_chance
+
+
+    def __mark_seen(self, card: Card) -> None:
+        if card in self.__deck:
+            self.__deck.remove(card)
+            self.__deck_total -= card.value()
 
 
     def observe(self, discard: Card | list[Card], pickup: Card | str | None = None, player_name: str | None = None) -> None:
@@ -69,75 +104,216 @@ class Computer(Player):
         if isinstance(discard, Card):
             discard = [discard]
 
+        memory = self.__memory.get(player_name) if player_name else None
+
+        if memory is not None:
+            # Hand sizes are visible to the whole table, so this is tracked exactly even
+            # when the cards themselves are not remembered.
+            memory['num_cards'] -= len(discard) - 1
+            # What they threw is the evidence behind __estimated_highest_card, so it has
+            # to fade with recall too, or a forgetful level still reads opponents
+            # perfectly on the one channel that matters most.
+            memory['discard'].append(discard if self.__recalls() else None)
+
         for card in discard:
-            if card in self.__deck:
-                self.__deck.remove(card)
-                self.__deck_total -= card.value()
+            # A card on the table is out of the unseen pool, but only if we register it.
+            if self.__recalls():
+                self.__mark_seen(card)
+            # We watched them play it either way, so it leaves what we think they hold.
+            if memory is not None and card in memory['hand']:
+                memory['hand'].remove(card)
 
-        if player_name:
-            self.__memory[player_name]['discard'].append(discard)
-            self.__memory[player_name]['num_cards'] -= len(discard) - 1
-
-            for card in discard:
-                if card in self.__memory[player_name]['hand']:
-                    self.__memory[player_name]['hand'].remove(card)
-            if pickup is not None:
+        if memory is not None and pickup is not None:
+            if self.__recalls():
                 if isinstance(pickup, Card):
-                    self.__memory[player_name]['hand'].append(pickup)
-                self.__memory[player_name]['pickup'].append(pickup)
+                    memory['hand'].append(pickup)
+                memory['pickup'].append(pickup)
+            else:
+                # Saw the turn happen, but did not commit what they took to memory.
+                memory['pickup'].append(None)
 
 
-    def choose_action(self, yaniv_total: float, pickup_options: list[Card]) -> GameState:
-        if self.calc_hand_value() <= yaniv_total:
-            if self.__level == 3:
-                if self.calc_hand_value() == 0:
-                    return GameState.CallYaniv
-
-                for p in self.__memory:
-                    # If chance of assaf is more than 20% (can be changed), don't call yaniv
-                    chance_of_assaf = self.calc_probability_lte(self.__memory[p], self.calc_hand_value())
-                    print(f'Yaniv check: Chance of Assaf for {p} {round(chance_of_assaf * 100, 2)}%')
-                    if chance_of_assaf > 0.20:
-                        return GameState.DiscardPickup
-            return GameState.CallYaniv
-        else:
+    def choose_action(self, pickup_options: list[Card]) -> GameState:
+        hand_value = self.calc_hand_value()
+        if hand_value > YANIV_TOTAL:
             return GameState.DiscardPickup
 
+        if self.__level < 3:
+            return GameState.CallYaniv
 
-    def calc_probability_lte(self, player_memory: dict, lte_val: float) -> float:
-        # The purpose of this method is to check if the opponent can call Yaniv or if they can call Assaf when the Computer can call Yaniv
-        # The lte_val variable is meant to describe either the maximum Yaniv value or the Computer's hand value
-        hand_total = sum([c.value() for c in player_memory['hand']])
+        # A hand of nothing but Jokers has no legal discard, so there is no turn to take
+        # and the call is forced however the odds look.
+        if not self.get_discard_options():
+            return GameState.CallYaniv
 
-        # If an opponent's known hand total is greater than lte_val, there is a 0% chance their hand is smaller
-        if hand_total > lte_val:
-            return 0
+        # Calling Yaniv is a bet: winning it saves our hand value, losing it costs that
+        # plus the Assaf penalty. Break-even sits where those are equal,
+        #     (1 - risk) * hand == risk * (hand + ASSAF_PENALTY)
+        # so a heavier hand justifies more risk, because sitting on it costs more too.
+        # Sweeping a fudge factor over this found no setting that beat the plain odds.
+        risk = self.assaf_risk(hand_value)
+        acceptable = hand_value / (hand_value + ASSAF_PENALTY)
 
-        # If we know all the cards in an opponent's hand and the total hand value is less than or equal than the lte_val, return 1
-        if player_memory['num_cards'] == len(player_memory['hand']) and hand_total <= self.calc_hand_value():
-            return 1
+        # Beating an opponent to the call is only worth anything when they could end the
+        # round but could not actually beat us - the case where they can do both is just
+        # the Assaf risk again, and treating it as a reason to hurry is how you walk into
+        # the penalty. So the race is worth the threat that is not already the risk.
+        race = max(0.0, self.yaniv_threat() - risk)
+        acceptable += (1 - acceptable) * race
 
-        unknown_card_count = player_memory['num_cards'] - len(player_memory['hand'])
-        jokers_in_deck = (Card(Suit.Joker, 'X1') in self.__deck) + (Card(Suit.Joker, 'X2') in self.__deck)
+        return GameState.CallYaniv if risk <= acceptable else GameState.DiscardPickup
 
-        # If there are 5 unknown cards, or it's impossible to have a hand with a value smaller than lte_val (even with jokers) return 0
-        # Ex: lte_val = 3, the player is holding a 2♣, has two unknown cards, and it's not possible they could be holding a joker
-        # there is no way their hand could be less than or equal to 3
-        # Ex: lte_val = 3, the player is holding a 2♣, has two unknown cards, and there are two possible joker in the deck
-        # they could have an Ace and a Joker which would give them a hand value of 3 or have two other jokers
-        if unknown_card_count == 5 or lte_val < hand_total + unknown_card_count - jokers_in_deck:
-            return 0
 
-        # Iterate through the different combinations of possible cards they could have and count how many ways the opponent's hand could be
-        # less than or equal to lte_val. Return the % of possibilities where such a hand value exists
-        valid_combos, total_combos = 0, 0
-        for combo in combinations(self.__deck, unknown_card_count):
-            combo_value = sum(card.value() for card in combo)
-            if hand_total + combo_value <= lte_val:
-                valid_combos += 1
-            total_combos += 1
+    def assaf_risk(self, hand_value: int) -> float:
+        """Chance at least one opponent could match or undercut `hand_value` and Assaf us."""
+        return self.__probability_any_opponent_at_most(hand_value)
 
-        return valid_combos / total_combos
+
+    def yaniv_threat(self) -> float:
+        """Chance at least one opponent is already holding a hand small enough to call Yaniv."""
+        return self.__probability_any_opponent_at_most(YANIV_TOTAL)
+
+
+    def __probability_any_opponent_at_most(self, target: float) -> float:
+        if self.__level < 3 or not self.__memory:
+            return 0.0
+
+        # P(at least one) = 1 - P(none of them), treating the hands as independent. They
+        # are not quite - they are dealt from one deck - but the correlation is weak.
+        chance_none = 1.0
+        for memory in self.__memory.values():
+            chance_none *= 1.0 - self.probability_hand_at_most(memory, target)
+        return 1.0 - chance_none
+
+
+    def probability_hand_at_most(self, player_memory: dict, target: float) -> float:
+        """Chance this opponent's hand totals `target` or less, given what we remember.
+
+        Everything we have seen leaves a pool of cards we have not, and the opponent's
+        unknown cards are some combination drawn from that pool. So the answer is just the
+        fraction of those combinations that come in under the target.
+        """
+        known_total = sum(c.value() for c in player_memory['hand'])
+        if known_total > target:
+            return 0.0
+
+        unknown_count = max(0, player_memory['num_cards'] - len(player_memory['hand']))
+        if unknown_count == 0:
+            # We have their whole hand accounted for, so there is nothing left to guess at.
+            return 1.0
+
+        pool = self.__candidate_pool(player_memory, unknown_count)
+        matching, total = self.__count_hands_at_most([c.value() for c in pool], unknown_count,
+                                                     math.floor(target - known_total))
+        return matching / total if total else 0.0
+
+
+    def __candidate_pool(self, player_memory: dict, unknown_count: int) -> list[Card]:
+        """The cards this opponent's unknown cards could be drawn from."""
+        pool = set(self.__deck)
+
+        # A card we have placed in someone else's hand cannot also be in this one.
+        for other in self.__memory.values():
+            if other is not player_memory:
+                pool.difference_update(other['hand'])
+
+        # Treating the rest of their hand as a uniform draw from the unseen pool badly
+        # underrates them, because an opponent is not a random draw - they throw their
+        # highest card every turn. So the single card they last chose to let go of is a
+        # decent ceiling on what they kept, give or take a card held back for a set.
+        ceiling = self.__estimated_highest_card(player_memory)
+        if ceiling < MAX_CARD_VALUE:
+            narrowed = [c for c in pool if c.value() <= ceiling]
+            # Only trust the read if it still leaves them a hand's worth of options.
+            if len(narrowed) >= unknown_count:
+                return narrowed
+
+        return list(pool)
+
+
+    @staticmethod
+    def __estimated_highest_card(player_memory: dict) -> int:
+        """Upper estimate of the biggest card the opponent is still holding."""
+        thrown = []
+        for discard in reversed(player_memory['discard'][-DISCARD_LOOKBACK:]):
+            # Dumping several cards at once is a set or a run, which says nothing about
+            # the rest of the hand - only a lone discard is evidence of their maximum.
+            # None means the turn happened, but we did not retain what went down.
+            if discard is not None and len(discard) == 1:
+                thrown.append(discard[0].value())
+
+        if not thrown:
+            return MAX_CARD_VALUE
+        # Each turn they throw their biggest card, so the smallest thing they have felt
+        # able to part with recently is the tightest ceiling on what is left.
+        return min(thrown) + HIGH_CARD_SLACK
+
+
+    @staticmethod
+    def __count_hands_at_most(pool_values: list[int], num_cards: int, target: int) -> tuple[int, int]:
+        """Count how many `num_cards`-card hands from the pool total `target` or less.
+
+        Returns (matching, total). This counts combinations rather than walking them:
+        itertools.combinations over a ~40 card pool is 91k hands at 4 unknown cards and
+        658k at 5, which is why the old version gave up entirely at 5 and reported no
+        risk. Filling in a subset-sum table is ~13k operations for any hand size and
+        gives the same exact count.
+        """
+        total = math.comb(len(pool_values), num_cards)
+        if total == 0:
+            return 0, 0
+        if target < 0:
+            return 0, total
+
+        cap = min(target, num_cards * MAX_CARD_VALUE)
+        # hands[n][v] = number of ways to pick n cards from the pool totalling exactly v
+        hands = [[0] * (cap + 1) for _ in range(num_cards + 1)]
+        hands[0][0] = 1
+
+        for value in pool_values:
+            # A card worth more than the cap cannot appear in any hand that fits under it.
+            if value > cap:
+                continue
+            # Counting down means each card is only ever used once per hand.
+            for n in range(num_cards, 0, -1):
+                row, fewer = hands[n], hands[n - 1]
+                for v in range(cap, value - 1, -1):
+                    row[v] += fewer[v - value]
+
+        return sum(hands[num_cards]), total
+
+
+    def __expected_deck_value(self) -> float:
+        """Average value of a blind draw, narrowed by whatever we have counted so far."""
+        if self.__level < 3 or not self.__deck:
+            return self.__AVG_RAND_CARD_VAL
+        return self.__deck_total / len(self.__deck)
+
+
+    def __exposure(self, option: Card | list[Card]) -> float:
+        """How much throwing this option away is likely to help the next player.
+
+        Only the first and last card of a multi-card discard get offered to them, so
+        dumping a long run can be safer than dumping one cheap card.
+        """
+        cards = option if isinstance(option, list) else [option]
+        offered = {cards[0], cards[-1]}
+        memory = self.__memory.get(self.__next_player)
+        known = memory['hand'] if memory else []
+
+        score = 0.0
+        for card in offered:
+            # Any card cheaper than a blind draw is worth taking on its own merits.
+            score += max(0.0, self.__expected_deck_value() - card.value())
+
+            # Worse, a card that slots into what we have watched them collect lets them
+            # shed its value again next turn.
+            for held in known:
+                if held.rank == card.rank:
+                    score += card.value() * PAIR_WEIGHT
+                elif held.suit == card.suit and abs(RANK_ORDER[held.rank] - RANK_ORDER[card.rank]) <= RUN_REACH:
+                    score += card.value() * RUN_WEIGHT
+        return score
 
 
     def __get_new_discard_options(self, discard_options: list[Card | list[Card]], new_card: Card) -> list[list[Card]]:
@@ -175,21 +351,18 @@ class Computer(Player):
         return max_index, max_discard
 
 
-    def do_turn(self, pickup_options: list[Card], yaniv_total: float) -> tuple[Card | list[Card], int]:
+    def do_turn(self, pickup_options: list[Card]) -> tuple[Card | list[Card], int]:
         # Get the discard options
         discard_options = self.get_discard_options()
-        if self.__level == 3:
-            for p in self.__memory:
-                # If chance of assaf is more than 5% (can be changed), don't call yaniv
-                chance_of_assaf = self.calc_probability_lte(self.__memory[p], yaniv_total)
-                if chance_of_assaf > 0.2:
-                    print(f'Chance of Assaf for {p} {round(chance_of_assaf * 100, 2)}%')
+
+        play_safe = self.yaniv_threat() >= self.__SPECULATION_THREAT_LIMIT
 
         if self.__level == 1:
             # Level 1 Computer makes random discard and pickup choices
             discard_choice = discard_options[random.randint(0, len(discard_options) - 1)]
-            pickup_choice = random.randint(1, len(pickup_options) + 1)
+            pickup_choice = random.randint(0, len(pickup_options))
         else:
+            # print(self, '\n', pickup_options)
             max_index, max_discard = self.__evaluate_discards(discard_options)
             pickup_choice = None
             discard_choice = None
@@ -202,6 +375,9 @@ class Computer(Player):
                     pickup_choice = pickup_index
                     discard_choice = discard_options[max_index[0]]
                     break
+
+                if play_safe:
+                    continue
 
                 # Check if you get any new discard options by picking up this card
                 new_discard_options = self.__get_new_discard_options(discard_options, pickup_options[pickup_index])
@@ -242,6 +418,10 @@ class Computer(Player):
             if discard_choice is None:
                 if len(max_index) == 1:
                     discard_choice = discard_options[max_index[0]]
+                elif self.__level >= 3 and max_index:
+                    # Several options shed the same value, so the only thing left to
+                    # separate them is what they hand the next player.
+                    discard_choice = discard_options[min(max_index, key=lambda i: self.__exposure(discard_options[i]))]
                 else:
                     # If there are multiple possible discard options that have the same discard value
                     # Get the discard options with jokers, the number of cards that are discarded and the smallest value card that's discarded
@@ -281,7 +461,7 @@ class Computer(Player):
                                 break
 
             if pickup_choice is None:
-                deck_avg_val = self.__AVG_RAND_CARD_VAL if self.__level == 2 else self.__deck_total / len(self.__deck)
+                deck_avg_val = self.__expected_deck_value()
                 # 5% chance to decrease chance deck_avg value to help encourage drawing from the deck to avoid infinite loops where no computers want to draw
                 if random.random() <= 0.05:
                     deck_avg_val -= 1

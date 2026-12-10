@@ -135,8 +135,8 @@ class Yaniv:
         if not isinstance(player, Computer):
             # Display the user's new hand and end the turn
             print(player)
-        else:
-            time.sleep(2)
+        # else:
+        #     time.sleep(1)
         self.pickup_options = discard_choice
         self.next_player_turn()
 
@@ -216,5 +216,5 @@ if __name__ == '__main__':
     # The card faces are non-ASCII, so don't depend on the console's locale encoding.
     sys.stdout.reconfigure(encoding='utf-8')
 
-    yaniv = Yaniv('Player', computer_difficulty=[2, 3])
+    yaniv = Yaniv('Player', computer_difficulty=[1, 2, 3, 4, 5])
     yaniv.play()
