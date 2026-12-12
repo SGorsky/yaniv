@@ -1,8 +1,8 @@
 import sys
 
-import utils
-from card import Card, Suit
-from utils import GameState
+from app import utils
+from app.card import Card, Suit
+from app.utils import GameState
 
 SUIT_ORDER = {Suit.Hearts: 1, Suit.Diamonds: 2, Suit.Clubs: 3, Suit.Spades: 4, Suit.Joker: 5}
 RANK_ORDER = {'X1': 0, 'X2': 0, 'A': 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 'J': 11, 'Q': 12, 'K': 13}

@@ -1,11 +1,10 @@
 import random
-import sys
 import time
 
-from card import Card, Suit
-from computer import Computer
-from player import Player
-from utils import ASSAF_PENALTY, GameState
+from app.card import Card, Suit
+from app.computer import Computer
+from app.player import Player
+from app.utils import ASSAF_PENALTY, GameState
 
 
 class Yaniv:
@@ -18,8 +17,8 @@ class Yaniv:
     state: GameState
 
 
-    def __init__(self, player_name: str, computer_difficulty: list[int] | None = None):
-        if not computer_difficulty:
+    def __init__(self, player_names: list[str], computer_difficulty: list[int] | None = None):
+        if computer_difficulty is None:
             computer_difficulty = [2, 3]
 
         self.deck = []
@@ -27,7 +26,8 @@ class Yaniv:
         self.players_list = []
         self.eliminated_players = []
 
-        self.players_list.append(Player(player_name))
+        for name in player_names:
+            self.players_list.append(Player(name))
         for i, level in enumerate(computer_difficulty):
             self.players_list.append(Computer(f'Computer {i + 1}', level))
 
@@ -85,6 +85,13 @@ class Yaniv:
         player = self.players_list[self.cur_turn]
 
         discard_choice, pickup_choice = player.do_turn(self.pickup_options)
+        self.apply_discard_pickup(discard_choice, pickup_choice)
+
+
+    def apply_discard_pickup(self, discard_choice: Card | list[Card], pickup_choice: int):
+        # Make the current player's move. pickup_choice counts the pickup options from 1;
+        # any number past them means draw from the deck
+        player = self.players_list[self.cur_turn]
 
         if pickup_choice > len(self.pickup_options):
             # If the pickup choice is draw from the deck, remove the top card from the deck and add it to your hand
@@ -141,27 +148,34 @@ class Yaniv:
         self.next_player_turn()
 
 
-    def call_yaniv(self):
+    def call_yaniv(self) -> Player:
         # If a player calls Yaniv, check if any other players have a smaller hand than them
+        # Returns the round winner: the caller, or whoever called Assaf on them
         winner = self.players_list[self.cur_turn]
         print(f'{winner.name} called Yaniv with {winner.cards} Hand total is ', winner.calc_hand_value())
 
-        # Go through each player and check if any have a smaller hand
-        # If they do, the player that called Yaniv gets a penalty instead of 0 points
-        winning_player_index = None
+        # Go round the table from the next player. Anyone whose hand is no higher than the best
+        # so far takes the round, so the lowest hand wins, and a tie goes to whoever comes later
         i = 0 if self.cur_turn + 1 == len(self.players_list) else self.cur_turn + 1
         while i != self.cur_turn:
             hand_value = self.players_list[i].calc_hand_value()
             print(f'{self.players_list[i].name} {self.players_list[i].cards} = {hand_value}')
             if hand_value <= winner.calc_hand_value():
                 winner = self.players_list[i]
-                winning_player_index = i
             i += 1
             if i == len(self.players_list):
                 i = 0
 
         print('')
-        if winning_player_index is not None:
+        self.end_round(winner)
+        return winner
+
+
+    def end_round(self, winner: Player):
+        # Score the round the current player ended by calling Yaniv, then deal the next round or
+        # end the game. winner is the caller, or whoever called Assaf on them, in which case the
+        # caller gets a penalty on top of their hand
+        if winner != self.players_list[self.cur_turn]:
             print(f'{winner.name} called Assaf! {self.players_list[self.cur_turn].name} is penalized an additional {ASSAF_PENALTY} points')
 
         for p in self.players_list:
@@ -194,7 +208,7 @@ class Yaniv:
         # If all players have been eliminated, declare a winner
         if len(self.players_list) == 1:
             print(f'{self.players_list[0].name.upper()} WINS!')
-            sys.exit(0)
+            self.state = GameState.GameOver
         else:
             winning_player_index = self.players_list.index(winner)
             self.new_round(winning_player_index)
@@ -203,18 +217,10 @@ class Yaniv:
 
 
     def play(self):
-        while True:
+        while self.state != GameState.GameOver:
             if self.state == GameState.ChooseAction:
                 self.state = self.players_list[self.cur_turn].choose_action(self.pickup_options)
             elif self.state == GameState.DiscardPickup:
                 self.player_discard_pickup()
             elif self.state == GameState.CallYaniv:
                 self.call_yaniv()
-
-
-if __name__ == '__main__':
-    # The card faces are non-ASCII, so don't depend on the console's locale encoding.
-    sys.stdout.reconfigure(encoding='utf-8')
-
-    yaniv = Yaniv('Player', computer_difficulty=[1, 2, 3, 4, 5])
-    yaniv.play()

@@ -9,6 +9,7 @@ class GameState(Enum):
     DiscardPickup = auto()
     CallYaniv = auto()
     ComputerTurn = auto()
+    GameOver = auto()
 
 
 def get_menu_choice(valid_choices: set[str]) -> str:

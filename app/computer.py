@@ -1,9 +1,9 @@
 import math
 import random
 
-from card import Card, Suit
-from player import RANK_ORDER, Player
-from utils import ASSAF_PENALTY, GameState, YANIV_TOTAL
+from app.card import Card, Suit
+from app.player import RANK_ORDER, Player
+from app.utils import ASSAF_PENALTY, GameState, YANIV_TOTAL
 
 MEMORY_CHANCE_BY_LEVEL = {3: 0.3, 4: 0.6, 5: 1.0}
 
