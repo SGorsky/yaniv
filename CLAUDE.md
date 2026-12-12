@@ -4,23 +4,50 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-A terminal implementation of the card game Yaniv: one human player against configurable
-computer opponents. Pure Python standard library — no dependencies, no build step, no
-test suite, no linter config.
+The card game Yaniv, in two forms that share one engine: a terminal game (one human player
+against configurable computer opponents), and a web version where several people and
+computers share a table, joined through an invite link or the open-games list. The engine
+is pure Python standard library; only the web server has dependencies
+(`requirements.txt`: FastAPI, Uvicorn, Jinja2). No build step, no test suite, no linter
+config.
 
-Targets **CPython 3.14** and uses 3.10+ syntax (PEP 604 `X | Y` unions, PEP 585 builtin
-generics), so it will not run on 3.9. The project interpreter is `venv` (3.14). 
+Requires Python 3.10 or newer (it uses `X | Y` unions and builtin generics like
+`list[Card]`). The project runs on 3.14, in `venv`.
 
 ## Running
 
+Everything runs through `app/main.py`, started as a module from the project folder
+(`-m app.main`). All the code lives in the `app` package (the engine and web modules, plus
+`app/static/` and `app/templates/`) and imports each other as `from app.card import Card`,
+which only resolves when the project folder is on the import path — so running the file
+directly (`python app\main.py`) from a terminal fails with `No module named 'app'`. PyCharm's
+run configurations work either way, because they add the project folder to the path.
+
+Web version, then open http://localhost:8000 (use a private window or a second browser
+profile to be a second player; each tab keeps its own seat). It runs Uvicorn with
+`reload=True`:
+
 ```powershell
-venv\Scripts\python.exe yaniv.py
+venv\Scripts\python.exe -m pip install -r requirements.txt   # once
+venv\Scripts\python.exe -m app.main
 ```
 
-Game configuration lives in the `__main__` block at the bottom of `yaniv.py` — the
-player name and `computer_difficulty` (a list of levels, one entry per computer opponent;
-currently `[1, 2, 3, 4, 5]`). Change that line to test different setups; there are no CLI
-flags. `Yaniv.__init__` defaults to `[2, 3]` when the list is empty or omitted.
+Terminal game (needs no packages):
+
+```powershell
+venv\Scripts\python.exe -m app.main terminal
+```
+
+It deploys as a Docker image (`Dockerfile`) to Fly.io (`fly.toml`, which explains the
+setup). Rooms live in memory, so it must run as exactly **one** machine, and every restart
+or deploy ends the games in progress.
+
+Game configuration for the terminal game lives in `run_terminal_game` in `app/main.py` — the
+player names and `computer_difficulty` (a list of levels, one entry per
+computer opponent; currently `[1, 2, 3, 4, 5]`). Change that line to test different
+setups; there are no other CLI flags. `Yaniv.__init__` takes a list of human names, and defaults
+to `[2, 3]` computers only when `computer_difficulty` is omitted — an empty list means no
+computers, which is how the web version runs a table of people only.
 
 To exercise a specific hand, assign `self.cards` and the incoming `pickup_options`
 directly at the top of `Computer.do_turn`; the commented-out
@@ -28,14 +55,16 @@ directly at the top of `Computer.do_turn`; the commented-out
 
 ## Architecture
 
-Five modules, each a single concern:
+Five engine modules in `app/`, each a single concern (the web layer on top is described under
+**Web version** below):
 
 - **`card.py`** — `Card` (a frozen, slotted dataclass of suit + rank, so it is hashable
   and usable in the computer's `set`-based deck tracking) and the `Suit` enum. Ranks are a mix of `int` and
   `str` (`'A'`, `'J'`, `'Q'`, `'K'`, and `'X1'`/`'X2'` for the two Jokers), so anything
   comparing or sorting ranks must go through `Card.value()` or `player.RANK_ORDER`.
   `__str__` embeds ANSI color codes for red suits — code that builds strings from cards
-  for logging/memory strips them (see `pickup_str` in `Yaniv.player_discard_pickup`).
+  for logging/memory strips them (see `pickup_str` in `Yaniv.apply_discard_pickup`, and
+  `card_text` in `game_room.py`).
 - **`utils.py`** — the `GameState` enum, the blocking input helper `get_menu_choice`, and
   the two rule constants `YANIV_TOTAL` (7) and `ASSAF_PENALTY` (20).
 - **`player.py`** — `Player` is both the human player and the base class for computers.
@@ -53,11 +82,19 @@ Five modules, each a single concern:
 
 ### Game loop
 
-`Yaniv.play()` is an infinite loop dispatching on `self.state` (a `GameState`).
+`Yaniv.play()` is a loop dispatching on `self.state` (a `GameState`).
 `choose_action` — implemented differently by `Player` and `Computer` — returns the next
 state, so the human's menu and the AI's decision plug into the same state machine.
-The loop only exits via `sys.exit(0)`, from one of two places: the human confirming `[Q]`
-in `Player.choose_action`, or `Yaniv.call_yaniv` finding one player left.
+The loop ends when a round leaves one player standing and `Yaniv.end_round` sets
+`GameState.GameOver`; the only other way out is the human confirming `[Q]` in
+`Player.choose_action`, which calls `sys.exit(0)`. `call_yaniv` works out who won the round
+(the caller, or whoever has an Assaf on them) and returns them, after handing everything else
+to `end_round(winner)`: the scoring, the eliminations, and the next deal. The split exists so
+the web version, where people call Assaf themselves, can end a round with a winner it
+already knows.
+
+The web version never calls `play()`: it drives the same steps itself (see **Web
+version**), because it cannot block waiting for a person's input.
 
 ### Player/Computer polymorphism
 
@@ -71,8 +108,8 @@ computer needs beyond that is bolted on with `isinstance(..., Computer)` checks 
 | `__init__` / `new_round` | `initialize_memory` with the current player names |
 | `new_round`, after the first card is flipped | `observe` that card — every computer, none has acted yet |
 | deck draw, in the log | print "drew from the deck" instead of naming the card |
-| end of `player_discard_pickup` | `observe` the turn that just happened |
-| end of `player_discard_pickup` | `print(player)` to show the human their new hand |
+| end of `apply_discard_pickup` | `observe` the turn that just happened |
+| end of `apply_discard_pickup` | `print(player)` to show the human their new hand |
 
 **The `observe` fan-out** is the one worth spelling out. After each turn the engine loops
 over `players_list` and calls `observe(discard, pickup, player_name)` on every computer
@@ -99,13 +136,17 @@ trap: `Player.do_turn` returns the menu number, already 1-indexed, while
 `Computer.do_turn` works 0-indexed throughout and converts once in its `return`
 (`pickup_choice + 1`).
 
+`player_discard_pickup` is just `do_turn` followed by `apply_discard_pickup(discard_choice,
+pickup_choice)`, which makes the move. The split exists so the web version can make a move
+it already has — a person's, sent from their browser — without asking `do_turn` for one.
+
 `pickup_options` is the previous player's discard — for a multi-card discard, only the
 first and last card are offered (`self.pickup_options = discard_choice` at the end of
-`player_discard_pickup`). Since hands sort ascending, the first is the cheapest card on
+`apply_discard_pickup`). Since hands sort ascending, the first is the cheapest card on
 offer. When the deck runs out it is refilled from the trash minus the top card, then
 reshuffled.
 
-Order inside `player_discard_pickup` matters and is not obvious: the pickup is applied to
+Order inside `apply_discard_pickup` matters and is not obvious: the pickup is applied to
 the hand *first*, then the `observe` fan-out runs, and only then are the discarded cards
 moved out of the hand onto the trash. The fan-out sits in that gap because it needs
 `self.pickup_options` to still hold the *previous* player's offer — it is overwritten with
@@ -176,23 +217,94 @@ Two modelling points that are easy to get wrong and were both measured:
 - Calling Yaniv needs a hand <= `YANIV_TOTAL` (7). Any opponent whose hand is **less than
   or equal to** the caller's turns it into an Assaf, costing the caller `ASSAF_PENALTY`
   (20) on top of their hand value. Ties go to the opponent, not the caller.
-- `call_yaniv` scans opponents starting from the seat *after* the caller and keeps the
-  last one that ties or beats them, so with several qualifying hands the winner is the one
-  furthest around the table, not the lowest hand.
+- `call_yaniv` scans opponents starting from the seat *after* the caller, and each one
+  whose hand ties or beats the best hand *so far* (not the caller's) becomes the winner. So
+  with several qualifying hands the lowest one wins, and a tie for lowest goes to whoever
+  sits furthest around the table from the caller. That scan is the terminal game's rule;
+  online, people call Assaf themselves (see **Calling Assaf** under **Web version**).
 - The round winner scores nothing and gets `apply_win_streak()`; everyone else takes their
   hand value via `add_points()`.
 - Landing exactly on a multiple of 50 subtracts 50 (`Player.add_points`) — note this tests
   `points % 50 == 0`, so it also fires at 0.
 - Three round wins in a row is -5 points and resets the streak (`Player.apply_win_streak`).
 - **Over** 100 points eliminates a player (`> 100`, so exactly 100 survives); last player
-  standing wins and the process exits.
+  standing wins and `state` becomes `GameState.GameOver`.
+
+## Web version
+
+- **`server.py`** — the FastAPI app: the pages (Jinja templates in `templates/`), `POST
+  /rooms` to create a room, `GET /open-games` (the home page's list, re-fetched every 5s),
+  and the WebSocket at `/room/{code}/ws`. It owns the in-memory `rooms` dict, drops
+  rooms nobody has been connected to for 10 minutes, and deletes old game logs.
+- **`game_room.py`** — `GameRoom`: the people (`Person`) and computer levels at one table,
+  the `Yaniv` engine once the game starts, the log, and the turn timer.
+- **`static/room.js`** — redraws the room page from each snapshot the server sends; it
+  keeps no game state of its own beyond the cards the player is in the middle of picking,
+  and which card in their hand is new (found by comparing each snapshot's hand with the
+  one before, so the server doesn't track it).
+  `static/home.js` and `static/style.css` are the rest of the front end, with Bootstrap 5
+  from the jsDelivr CDN.
+
+**How a room drives the engine.** A person's move arrives as a request; `GameRoom` checks it
+and makes it with `Yaniv.apply_discard_pickup`, or for a Yaniv call, waits to see if anyone
+calls Assaf and then ends the round with `Yaniv.end_round`. Every turn that needs
+no person is played by `play_automatic_turn`, scheduled with `loop.call_later`: a computer
+after `COMPUTER_TURN_SECONDS`, a person after `TURN_TIME_LIMIT_SECONDS` (60), or after
+`DISCONNECTED_TURN_SECONDS` once their connection drops. For a person, a throwaway level-2
+`Computer` given a copy of their hand chooses the move — level 2 because a stand-in has no
+card-counting memory of the game. `schedule_automatic_turn` runs after *every* change and
+replaces the previous timer, so the current person's clock restarts whenever anything
+happens, including someone connecting or disconnecting.
+
+**Calling Assaf.** Online, an Assaf isn't automatic. `wait_for_assaf` holds a Yaniv call open
+for `ASSAF_SECONDS` (5), with no turns in between. Anyone else still in the round whose hand
+is the same or less (`can_call_assaf`) gets an Assaf button, and the first to press it wins
+the round, lowest hand or not. If nobody does, `assaf_time_up` has the computer with the
+lowest qualifying hand call it, and failing that the caller wins, even if a person could have
+called Assaf. The deadline is set once, when Yaniv is called, so unlike the turn timer it is
+not restarted by people connecting or leaving. Stand-ins never call Assaf for an away person.
+
+**Nothing in `GameRoom` awaits.** It only puts messages in each `Person.outbox` (an
+`asyncio.Queue`), and a sender task per connection in `server.py` passes them on. So every
+room method runs start to finish with nothing interleaved, and needs no locks — keep it
+that way rather than adding `await`s to the room.
+
+**Game logs.** The engine prints every move, as it was written for a terminal. Online,
+`GameRoom` sends that printing to one file per game in `game_logs/` (in the project folder;
+git and Docker ignore it), named like `2026-12-10_12-15-30_ABCD.log` for when the game started
+and the room code. Each engine call that prints is wrapped in `printing_to_game_log`, which
+swaps `sys.stdout` for the file. That is safe only because of the rule above: nothing else can
+run, or print, in the meantime. A new engine call that prints needs the same wrapping, or its
+output lands in the server's console. Every minute, `server.py` deletes the logs that haven't
+changed in `DAYS_TO_KEEP_GAME_LOGS` (3) days; a log stops changing once its game is over, so
+that's three days after the game. On Fly.io the files are on the machine's own disk, which a
+deploy wipes.
+
+**What a browser is sent.** After every change, each person gets a full snapshot from
+`view_for`: everything public plus their own hand and, on their turn, their legal discard
+options. Other players' hands only ever appear in `last_round_result`, once the round is
+over. Moves come back as card lists, and `find_discard_option` hands the engine its *own*
+option object, never one rebuilt from the request (see the `discard_card` gotcha).
+
+**Seats and reconnecting.** Joining sends `{name, player_id}`. The server issues the
+`player_id`, and the browser keeps it in `sessionStorage`, so a refresh returns to the same
+seat and each tab can be a different player. Someone who loses their tab mid-game can take
+their seat back by joining with the same name, but only while that seat is disconnected. In
+the lobby, a closed connection gives the seat up; during a game the seat is kept. The host
+is simply the earliest-joined person still connected.
 
 ## Gotchas
 
 - Card faces are non-ASCII (`♥♦♣♠`, and 🤡🃏 for Jokers) and `Card.__str__` embeds ANSI
-  color codes. The `__main__` block calls `sys.stdout.reconfigure(encoding='utf-8')`
+  color codes. `app/main.py` calls `sys.stdout.reconfigure(encoding='utf-8')`
   because Windows otherwise falls back to cp1252 when stdout is a pipe and raises
-  `UnicodeEncodeError`. Any new entry point needs the same line.
+  `UnicodeEncodeError`. Any new entry point that lets the engine print to the console needs
+  the same line. `server.py` doesn't: its games print to log files opened as UTF-8 (see
+  **Game logs**).
+- Player names must be unique within a game: computer memory is keyed by name, and the
+  web layer finds each person's engine `Player` by name. `GameRoom.add_person` refuses
+  duplicates (case-insensitively) and names starting with "Computer", which the engine
+  gives its computers.
 - Level 2 must stay behaviourally identical to the pre-memory AI — it is the control that
   every strength measurement is taken against. Two different mechanisms keep it that way,
   and it is worth knowing which one you are relying on: `yaniv_threat` and
@@ -207,6 +319,10 @@ Two modelling points that are easy to get wrong and were both measured:
   to the full set for each starting card. Anything that reworks it has to keep consuming
   the actual Joker cards — a count alone cannot tell you *which* Joker is still spare.
 - `Player.discard_card` silently returns when the card is not in hand, but
-  `Yaniv.player_discard_pickup` appends every card of the discard to the trash regardless.
+  `Yaniv.apply_discard_pickup` appends every card of the discard to the trash regardless.
   A malformed discard option therefore corrupts the pile instead of raising, which is why
-  `get_discard_options` must never name a card twice.
+  `get_discard_options` must never name a card twice. A single card must be passed as a
+  `Card`, not a one-item list, or the next player is offered that card twice.
+- An eliminated player keeps their last hand in `cards` (only `players_list` is reset each
+  round), so code showing hands has to check `player in players_list` first — as
+  `game_view_for` does with `still_playing`.
