@@ -1,0 +1,19 @@
+<div class="card shadow-sm">
+  <div class="card-header">How to play</div>
+  <div class="card-body small">
+    <ul class="mb-0 ps-3">
+      <li>Everyone starts with 5 cards, and the lowest hand wins. Aces count 1, number cards their number,
+        J, Q and K count 10, and Jokers count 0.</li>
+      <li>On your turn, throw one card, a set of the same rank, or a run of 3 or more in one suit
+        (Jokers can fill gaps). Then take a card: the first or last card the player before you threw,
+        or one from the deck.</li>
+      <li>When your hand adds up to {{ yaniv_total }} or less, you can call <strong>Yaniv</strong> instead.
+        Anyone with the same or less then has {{ assaf_seconds }} seconds to call <strong>Assaf</strong>:
+        the first to call it wins the round, and you take {{ assaf_penalty }} extra points. Computers
+        call Assaf only once those seconds are up.</li>
+      <li>Everyone but the round's winner adds their hand to their score. Go over 100 and you're out.
+        Landing exactly on 50 or 100 takes 50 off, and winning 3 rounds in a row takes 5 off.</li>
+      <li>The last player standing wins.</li>
+    </ul>
+  </div>
+</div>

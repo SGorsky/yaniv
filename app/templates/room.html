@@ -1,0 +1,148 @@
+{% extends 'base.html' %}
+
+{% block title %}Yaniv · Game {{ room.code }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+  <h1 class="h4 mb-0">Game <span class="font-monospace">{{ room.code }}</span></h1>
+  <div class="input-group invite-link">
+    <span class="input-group-text">Invite link</span>
+    <input id="invite-link" class="form-control" readonly aria-label="Invite link">
+    <button id="copy-invite" class="btn btn-outline-secondary" type="button">Copy</button>
+  </div>
+</div>
+
+<div id="problem" class="alert alert-danger" hidden></div>
+<div id="connection-lost" class="alert alert-warning" hidden>Connection lost. Trying to reconnect…</div>
+
+{# Asked for before joining, and again if joining fails #}
+<form id="join-form" class="card card-body shadow-sm join-form mx-auto" hidden>
+  <p id="join-problem" class="text-danger" hidden></p>
+  <label for="join-name" class="form-label">Your name</label>
+  <input id="join-name" class="form-control" maxlength="20" autocomplete="nickname" required>
+  <button class="btn btn-primary mt-3">Join game</button>
+  <a href="/" class="btn btn-link">Back to all games</a>
+</form>
+
+{# Before the game starts #}
+<section id="lobby" hidden>
+  <div class="row g-4">
+    <div class="col-md-7">
+      <div class="card shadow-sm">
+        <div class="card-header d-flex justify-content-between">
+          <span>At the table</span>
+          <span id="seat-count" class="text-body-secondary"></span>
+        </div>
+        <ul id="seat-list" class="list-group list-group-flush"></ul>
+      </div>
+      <p id="listing" class="small text-body-secondary mt-2"></p>
+    </div>
+    <div class="col-md-5">
+      <div id="host-controls" class="card card-body shadow-sm">
+        <label for="computer-level" class="form-label">Add a computer player</label>
+        <div class="input-group">
+          <select id="computer-level" class="form-select">
+            {% for level, description in computer_level_names.items() %}
+            <option value="{{ level }}" {% if level == 3 %}selected{% endif %}>Level {{ level }}: {{ description }}</option>
+            {% endfor %}
+          </select>
+          <button id="add-computer" class="btn btn-outline-primary" type="button">Add</button>
+        </div>
+        <button id="start-game" class="btn btn-success btn-lg mt-4" type="button">Start game</button>
+        <p class="small text-body-secondary mt-3 mb-0">
+          Send friends the invite link to play together. Everyone gets {{ turn_time_limit }} seconds
+          a turn, and after that a computer plays the turn for them.
+        </p>
+      </div>
+      <p id="waiting-for-host" class="lead"></p>
+    </div>
+  </div>
+</section>
+
+{# The game itself #}
+<section id="table" hidden>
+  <div class="row g-4">
+    <div class="col-lg-8">
+      <div class="felt shadow">
+        <div id="round-number" class="small text-white-50 mb-2"></div>
+        <div id="seats" class="d-flex flex-wrap justify-content-center gap-2"></div>
+
+        <div class="d-flex justify-content-center gap-5 my-4">
+          <div class="text-center">
+            <div class="felt-label">Pile</div>
+            <div id="pile" class="d-flex gap-2 justify-content-center"></div>
+          </div>
+          <div class="text-center">
+            <div class="felt-label">Deck</div>
+            <div id="deck"></div>
+          </div>
+        </div>
+
+        {# The newest line of "What's happened", so you can follow the game without looking away from the table #}
+        <p id="last-move" class="last-move small text-center mb-3" hidden></p>
+        <p id="turn-prompt" class="text-center fw-semibold mb-2"></p>
+        {# While everyone else has a few seconds to call Assaf on a Yaniv call #}
+        <div id="yaniv-call" class="yaniv-call text-center mb-2" hidden>
+          <p id="yaniv-call-text" class="fw-semibold mb-0"></p>
+          <button id="call-assaf" class="btn btn-danger btn-lg fw-bold mt-2 assaf-button" type="button">Assaf!</button>
+        </div>
+        <div id="discard-choices" class="d-flex flex-wrap justify-content-center gap-2 mb-2"></div>
+        <div id="hand" class="d-flex flex-wrap justify-content-center gap-2 pt-3"></div>
+        <div class="d-flex justify-content-center align-items-center gap-3 mt-3">
+          <span id="hand-value"></span>
+          <button id="call-yaniv" class="btn btn-warning fw-bold" type="button" hidden>Call Yaniv!</button>
+        </div>
+      </div>
+
+      <div id="game-over" class="card card-body shadow-sm mt-4" hidden>
+        <h2 id="winner" class="h4"></h2>
+        <ol id="final-scores" class="list-group list-group-numbered mb-3"></ol>
+        <button id="back-to-lobby" class="btn btn-primary" type="button">Set up another game</button>
+        <p id="game-over-waiting" class="text-body-secondary mb-0"></p>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="card shadow-sm mb-4">
+        <div class="card-header">What's happened</div>
+        <ul id="log" class="list-unstyled small mb-0 p-3 game-log"></ul>
+      </div>
+      {# Everyone's score after each round, once the first round is over #}
+      <div id="scoreboard" class="card shadow-sm mb-4" hidden>
+        <div class="card-header">Scores</div>
+        <div class="card-body p-2 table-responsive">
+          <table id="scoreboard-table" class="table table-sm small text-end mb-1"></table>
+          <p class="small text-body-secondary mb-0 px-1">★ won the round</p>
+        </div>
+      </div>
+      {% include '_rules.html' %}
+    </div>
+  </div>
+</section>
+
+{# Pops up when a round ends #}
+<div id="round-results" class="modal fade" tabindex="-1" aria-labelledby="round-results-title" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="round-results-title" class="modal-title h5"></h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div id="round-results-body" class="modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Continue</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const ROOM_CODE = {{ room.code | tojson }};
+  const MAX_PLAYERS = {{ max_players }};
+  const ASSAF_PENALTY = {{ assaf_penalty }};
+  const COMPUTER_LEVEL_NAMES = {{ computer_level_names | tojson }};
+</script>
+<script src="/static/room.js?v={{ static_files_version }}"></script>
+{% endblock %}

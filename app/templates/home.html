@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+
+{% block content %}
+{% if problem %}
+<div class="alert alert-warning">{{ problem }}</div>
+{% endif %}
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <h1 class="h4 mb-3">Play Yaniv</h1>
+
+        <label for="player-name" class="form-label">Your name</label>
+        <input id="player-name" class="form-control" maxlength="20" autocomplete="nickname">
+        <div class="invalid-feedback">Enter a name, so the others know who you are.</div>
+
+        <h2 class="h6 mt-4">Start a new game</h2>
+        <div class="form-check mb-2">
+          <input id="list-publicly" class="form-check-input" type="checkbox">
+          <label for="list-publicly" class="form-check-label">List it under open games, so anyone can join</label>
+        </div>
+        <button id="create-game" class="btn btn-primary">Create game</button>
+
+        <h2 class="h6 mt-4">Join a friend's game</h2>
+        <form id="join-by-code" class="input-group">
+          <input id="room-code" class="form-control text-uppercase" maxlength="4" placeholder="Game code" required>
+          <button class="btn btn-outline-primary">Join</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card shadow-sm mb-4">
+      <div class="card-header">Open games</div>
+      <div id="open-games" class="card-body">
+        {% include '_open_games.html' %}
+      </div>
+    </div>
+    {% include '_rules.html' %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/home.js?v={{ static_files_version }}"></script>
+{% endblock %}

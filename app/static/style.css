@@ -1,0 +1,207 @@
+/* The card table look, on top of Bootstrap. */
+
+:root {
+  --felt: #13774b;
+  --felt-edge: #0b4f31;
+  --card-width: 64px;
+  --card-height: 92px;
+}
+
+body {
+  background: #eef1ef;
+}
+
+.invite-link {
+  max-width: 460px;
+}
+
+.join-form {
+  max-width: 420px;
+}
+
+/* --- The table --- */
+
+.felt {
+  background: radial-gradient(ellipse at center, var(--felt), var(--felt-edge));
+  border-radius: 1.25rem;
+  color: #fff;
+  padding: 1rem 1rem 1.5rem;
+}
+
+.felt-label {
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  margin-bottom: 0.35rem;
+  opacity: 0.75;
+  text-transform: uppercase;
+}
+
+.seat {
+  background: rgba(0, 0, 0, 0.25);
+  border: 2px solid transparent;
+  border-radius: 0.75rem;
+  min-width: 140px;
+  padding: 0.5rem 0.75rem;
+}
+
+.seat.current-turn {
+  border-color: #ffc107;
+  box-shadow: 0 0 12px rgba(255, 193, 7, 0.45);
+}
+
+.seat.out {
+  opacity: 0.55;
+}
+
+.seat-cards {
+  display: flex;
+  gap: 3px;
+  margin-top: 0.35rem;
+  min-height: 24px;
+}
+
+.turn-timer {
+  color: #ffc107;
+  font-weight: 600;
+  margin-top: 0.25rem;
+}
+
+/* The newest line of the log, on a light strip so red cards stay readable on the green */
+.last-move {
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 1rem;
+  color: #212529;
+  margin-inline: auto;
+  padding: 0.25rem 0.75rem;
+  width: fit-content;
+}
+
+/* A Yaniv call, while everyone else can still call Assaf on it */
+.yaniv-call {
+  background: rgba(0, 0, 0, 0.3);
+  border: 2px solid #ffc107;
+  border-radius: 0.75rem;
+  margin-inline: auto;
+  max-width: 460px;
+  padding: 0.75rem 1rem;
+}
+
+.assaf-button {
+  animation: pulse 0.7s ease-in-out infinite alternate;
+  min-width: 160px;
+}
+
+@keyframes pulse {
+  to { transform: scale(1.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assaf-button { animation: none; }
+}
+
+/* --- Cards --- */
+
+.playing-card {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #c8c8c8;
+  border-radius: 0.5rem;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  display: flex;
+  flex-direction: column;
+  font-weight: 700;
+  height: var(--card-height);
+  justify-content: center;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  user-select: none;
+  width: var(--card-width);
+}
+
+.playing-card.red { color: #c62828; }
+.playing-card.black { color: #212529; }
+.playing-card .rank { font-size: 1.4rem; line-height: 1.1; }
+.playing-card .suit { font-size: 1.6rem; line-height: 1; }
+.playing-card .joker { font-size: 2.2rem; }
+
+.playing-card.selected {
+  box-shadow: 0 0 0 3px #0d6efd, 0 6px 12px rgba(0, 0, 0, 0.35);
+  transform: translateY(-14px);
+}
+
+/* The card you got on your last move, with a "new" badge on its corner */
+.playing-card.new-card {
+  position: relative;
+}
+
+.playing-card.new-card::after {
+  background: #ffc107;
+  border-radius: 1rem;
+  color: #212529;
+  content: 'new';
+  font-size: 0.65rem;
+  line-height: 1.4;
+  padding: 0 0.35rem;
+  position: absolute;
+  right: -0.4rem;
+  top: -0.55rem;
+}
+
+/* The smaller cards in the round results */
+.playing-card.small-card {
+  --card-width: 34px;
+  --card-height: 48px;
+  border-radius: 0.3rem;
+}
+.small-card .rank { font-size: 0.85rem; }
+.small-card .suit { font-size: 0.9rem; }
+.small-card .joker { font-size: 1.2rem; }
+
+.card-back {
+  background: repeating-linear-gradient(45deg, #8b1e3f, #8b1e3f 6px, #a8325a 6px, #a8325a 12px);
+  border: 3px solid #fff;
+  border-radius: 0.5rem;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  height: var(--card-height);
+  width: var(--card-width);
+}
+
+/* The face-down cards in each seat */
+.card-back.tiny {
+  border-radius: 3px;
+  border-width: 1px;
+  height: 24px;
+  width: 16px;
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.clickable:hover {
+  box-shadow: 0 0 0 3px #ffc107, 0 4px 8px rgba(0, 0, 0, 0.3);
+}
+
+/* --- Side panel --- */
+
+.game-log {
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.game-log li + li {
+  border-top: 1px solid var(--bs-border-color-translucent);
+  margin-top: 0.35rem;
+  padding-top: 0.35rem;
+}
+
+@media (max-width: 576px) {
+  :root {
+    --card-width: 50px;
+    --card-height: 72px;
+  }
+
+  .seat {
+    min-width: 0;
+    padding: 0.4rem 0.6rem;
+  }
+}
