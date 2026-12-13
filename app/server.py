@@ -54,6 +54,7 @@ def values_for_every_page(request: Request) -> dict:
         'yaniv_total': YANIV_TOTAL,
         'assaf_penalty': ASSAF_PENALTY,
         'assaf_seconds': ASSAF_SECONDS,
+        'turn_time_limit': TURN_TIME_LIMIT_SECONDS,
     }
 
 
@@ -106,7 +107,6 @@ async def room_page(request: Request, room_code: str):
     return templates.TemplateResponse(request, 'room.html', {
         'room': room,
         'computer_level_names': COMPUTER_LEVEL_NAMES,
-        'turn_time_limit': TURN_TIME_LIMIT_SECONDS,
     })
 
 

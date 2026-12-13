@@ -1,19 +1,53 @@
 <div class="card shadow-sm">
   <div class="card-header">How to play</div>
   <div class="card-body small">
-    <ul class="mb-0 ps-3">
-      <li>Everyone starts with 5 cards, and the lowest hand wins. Aces count 1, number cards their number,
-        J, Q and K count 10, and Jokers count 0.</li>
-      <li>On your turn, throw one card, a set of the same rank, or a run of 3 or more in one suit
-        (Jokers can fill gaps). Then take a card: the first or last card the player before you threw,
-        or one from the deck.</li>
-      <li>When your hand adds up to {{ yaniv_total }} or less, you can call <strong>Yaniv</strong> instead.
-        Anyone with the same or less then has {{ assaf_seconds }} seconds to call <strong>Assaf</strong>:
-        the first to call it wins the round, and you take {{ assaf_penalty }} extra points. Computers
-        call Assaf only once those seconds are up.</li>
-      <li>Everyone but the round's winner adds their hand to their score. Go over 100 and you're out.
-        Landing exactly on 50 or 100 takes 50 off, and winning 3 rounds in a row takes 5 off.</li>
-      <li>The last player standing wins.</li>
+    <p>Yaniv is a draw-and-discard card game where the aim is to hold the lowest-value hand.</p>
+
+    <h3 class="h6">The cards</h3>
+    <p>One deck with both Jokers: 54 cards. Jokers count as 0, Aces 1, numbered cards count as their number, and
+      J, Q and K count as 10. Every round, everyone is dealt 5 cards, and the top card of the deck is
+      turned face up to start the discard pile.</p>
+
+    <h3 class="h6">Your turn</h3>
+    <p class="mb-1">On your turn you do two things, in this order:</p>
+    <ol class="ps-3">
+      <li><strong>Throw</strong> cards onto the discard pile. You can throw:
+        <ul class="ps-3">
+          <li>a single card (but never a Joker on its own),</li>
+          <li>two or more cards of the same rank, such as two 8s, or</li>
+          <li>3 or more cards of the same suit in sequence, such as 4♣ 5♣ 6♣. A Joker can
+            be any card in a sequence (you generally want it in the middle so the next player can't take it),
+            and the Ace counts as 1 (ex: A 2 3, but not Q K A).</li>
+        </ul>
+      </li>
+      <li><strong>Take</strong> one card: the top card of the deck, or a card the player before you
+        just threw. If the previous player threw several cards, you can only take the first or the last one.</li>
+    </ol>
+    <p>Throwing more cards than you take is how your hand gets smaller and cheaper. You have
+      {{ turn_time_limit }} seconds for each turn, after which the game plays one for you.</p>
+
+    <h3 class="h6">Calling Yaniv</h3>
+    <p class="mb-1">At the start of your turn, if your cards add up to {{ yaniv_total }} or less, you
+      can call <strong>Yaniv</strong> instead of playing. Then:</p>
+    <ul class="ps-3">
+      <li>Anyone whose hand is the same as yours or less has {{ assaf_seconds }} seconds to call
+        <strong>Assaf</strong>. The first to call it wins the round, and you take
+        {{ assaf_penalty }} extra points on top of your hand.</li>
+      <li>If nobody calls it in time, a computer that can call Assaf does so. Otherwise, you win
+        the round.</li>
     </ul>
+    <p>So calling Yaniv as soon as you're allowed to is a gamble — it can pay to wait for a lower
+      hand.</p>
+
+    <h3 class="h6">Scoring</h3>
+    <p class="mb-1">The round's winner scores nothing, and everyone else adds their hand to their
+      score. Low scores are good. Then:</p>
+    <ul class="ps-3">
+      <li>Landing exactly on 50 or 100 takes 50 points off.</li>
+      <li>Winning 3 rounds in a row takes 5 points off.</li>
+      <li>Going over 100 points knocks you out.</li>
+    </ul>
+    <p class="mb-0">The winner of a round goes first in the next one, and the last player standing
+      wins the game.</p>
   </div>
 </div>

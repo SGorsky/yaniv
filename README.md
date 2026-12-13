@@ -38,10 +38,11 @@ On your turn you do two things, in this order:
 1. **Throw** cards onto the discard pile. You can throw:
    - a single card (but never a Joker on its own),
    - two or more cards of the same rank, such as two 8s, or
-   - a run of three or more cards in a row in the same suit, such as 4♥ 5♥ 6♥. A Joker can
-     fill a gap in a run, and the Ace counts low (A 2 3, but not Q K A).
+   - three or more cards of the same suit in sequence, such as 4♣ 5♣ 6♣. A Joker can be any
+     card in a sequence, and the Ace counts as 1 (ex: A 2 3, but not Q K A).
 2. **Take** one card: either the top card of the deck, or a card the previous player just
-   threw. If they threw several cards, you can only take the first or the last one.
+   threw. If the previous player threw several cards, you can only take the first or the
+   last one.
 
 Throwing more cards than you take is how your hand gets smaller and cheaper. If the deck
 runs out, the discard pile (except its top) is shuffled to make a new one.
