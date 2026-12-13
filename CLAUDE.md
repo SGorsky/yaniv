@@ -38,9 +38,10 @@ Terminal game (needs no packages):
 venv\Scripts\python.exe -m app.main terminal
 ```
 
-It deploys as a Docker image (`Dockerfile`) to Fly.io (`fly.toml`, which explains the
-setup). Rooms live in memory, so it must run as exactly **one** machine, and every restart
-or deploy ends the games in progress.
+It deploys to Render as a web service built from the `Dockerfile`, at
+https://yaniv-5but.onrender.com/ (the README's **Deploying** section has the setup). Rooms
+live in memory, so it must run as exactly **one** instance, and every restart or deploy ends
+the games in progress, as does the free plan putting the service to sleep.
 
 Game configuration for the terminal game lives in `run_terminal_game` in `app/main.py` — the
 player names and `computer_difficulty` (a list of levels, one entry per
@@ -277,8 +278,8 @@ swaps `sys.stdout` for the file. That is safe only because of the rule above: no
 run, or print, in the meantime. A new engine call that prints needs the same wrapping, or its
 output lands in the server's console. Every minute, `server.py` deletes the logs that haven't
 changed in `DAYS_TO_KEEP_GAME_LOGS` (3) days; a log stops changing once its game is over, so
-that's three days after the game. On Fly.io the files are on the machine's own disk, which a
-deploy wipes.
+that's three days after the game. On Render the files are on the instance's own disk, which a
+deploy or restart wipes.
 
 **What a browser is sent.** After every change, each person gets a full snapshot from
 `view_for`: everything public plus their own hand and, on their turn, their legal discard

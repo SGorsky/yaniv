@@ -1,5 +1,5 @@
-# The web version of the game. Fly.io builds this image on its own servers when you run
-# `fly deploy`, so you only need Docker locally to try the image out before deploying:
+# The web version of the game. Render builds this image on its own servers whenever a change
+# is pushed, so you only need Docker locally to try the image out before deploying:
 #     docker build -t yaniv .
 #     docker run -p 8000:8000 yaniv
 FROM python:3.14-slim

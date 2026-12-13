@@ -137,9 +137,26 @@ an Assaf.
 
 ## Deploying
 
-The web version ships as a Docker image (`Dockerfile`) to Fly.io (`fly.toml`, which has the
-setup steps in its comments). Games are kept in the server's memory, so it must run on
-exactly one machine, and restarting or deploying ends any games in progress.
+The web version runs on [Render](https://render.com) as a web service built from the
+`Dockerfile`. Render builds the image on its own servers, so you only need Docker locally to
+try the image out first:
+
+```powershell
+docker build -t yaniv .
+docker run -p 8000:8000 yaniv
+```
+
+To set it up, create a **Web Service** in the Render dashboard from this GitHub repository and
+choose **Docker** as the language. Render then rebuilds and redeploys whenever a change is
+pushed to the branch it deploys from.
+
+Games are kept in the server's memory, so:
+
+- It must run as exactly **one** instance. With two, players in the same game could be sent
+  to different instances and never see each other.
+- Every restart or deploy ends the games in progress. On Render's free plan the service also
+  goes to sleep when nobody has used it for a while, which ends games too, and the next visit
+  takes up to a minute to wake it up.
 
 ## Project layout
 
