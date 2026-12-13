@@ -1,0 +1,4 @@
+# Only the web version needs these; the terminal game (main.py terminal) uses the standard library alone.
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
+jinja2==3.1.6

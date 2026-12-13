@@ -1,0 +1,14 @@
+{# Shown on the home page, and fetched again every few seconds to keep it fresh. #}
+{% if listed_rooms %}
+<div class="list-group">
+  {% for room in listed_rooms %}
+  <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center"
+     href="/room/{{ room.code }}">
+    <span>{{ room.host().name }}'s game</span>
+    <span class="badge text-bg-secondary">{{ room.seats_taken() }} of {{ max_players }} seats</span>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<p class="text-body-secondary mb-0">No open games right now. Create one, or share a game's code with friends.</p>
+{% endif %}

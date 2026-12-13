@@ -1,8 +1,8 @@
 import sys
 
-import utils
-from card import Card, Suit
-from utils import GameState
+from app import utils
+from app.card import Card, Suit
+from app.utils import GameState
 
 SUIT_ORDER = {Suit.Hearts: 1, Suit.Diamonds: 2, Suit.Clubs: 3, Suit.Spades: 4, Suit.Joker: 5}
 RANK_ORDER = {'X1': 0, 'X2': 0, 'A': 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 'J': 11, 'Q': 12, 'K': 13}
@@ -73,12 +73,14 @@ class Player:
                 discard_options.append([rank_matches[1], rank_matches[0], rank_matches[2], rank_matches[3]])
                 discard_options.append([rank_matches[2], rank_matches[0], rank_matches[1], rank_matches[3]])
 
+        jokers = [c for c in self.cards if c.suit == Suit.Joker]
+
         # For each suit that appears at least 3 times on its own or twice with at least one Joker,
         # see if a sequence can be made with those cards
         for suit in suit_count:
             if suit == Suit.Joker:
                 continue
-            if suit_count[suit] >= 3 or (suit_count[suit] >= 2 and Suit.Joker in suit_count):
+            if suit_count[suit] >= 3 or (suit_count[suit] >= 2 and jokers):
                 # Get all cards of the same suit. Cards are in order
                 matching_suit_cards = [c for c in self.cards if c.suit == suit]
 
@@ -86,7 +88,7 @@ class Player:
                 for i in range(len(matching_suit_cards) - 1):
                     possible_sequence = [matching_suit_cards[i]]
                     j = i
-                    joker_count = suit_count[Suit.Joker] if Suit.Joker in suit_count else 0
+                    jokers_left = jokers[:]
 
                     while j < len(matching_suit_cards) - 1:
                         # Check the difference between the current card and the next
@@ -95,10 +97,9 @@ class Player:
                         rank_diff = RANK_ORDER[matching_suit_cards[j + 1].rank] - RANK_ORDER[matching_suit_cards[j].rank]
                         if rank_diff == 1:
                             possible_sequence.append(matching_suit_cards[j + 1])
-                        elif rank_diff <= 1 + joker_count:
-                            joker_count -= rank_diff - 1
-                            for k in range(rank_diff - 1):
-                                possible_sequence.append(self.cards[k])
+                        elif rank_diff - 1 <= len(jokers_left):
+                            for _ in range(rank_diff - 1):
+                                possible_sequence.append(jokers_left.pop(0))
                             possible_sequence.append(matching_suit_cards[j + 1])
                         else:
                             break
@@ -107,14 +108,13 @@ class Player:
                         if len(possible_sequence) >= 3:
                             discard_options.append(possible_sequence[:])
 
-                        # If the sequence has 2 cards, use the Joker at the beginning/end if it is a valid option
+                        # If the sequence has 2 cards, use a spare Joker at the beginning/end if it is a valid option
                         # Ex: We cannot have [Joker, Ace, 2] as a possible discard since Ace is the lowest card, but we can have [Ace, 2, Joker]
-                        elif len(possible_sequence) == 2 and Suit.Joker in suit_count:
+                        elif len(possible_sequence) == 2 and jokers_left:
                             if possible_sequence[0].rank != 'A':
-                                discard_options.append([self.cards[0]] + possible_sequence)
+                                discard_options.append([jokers_left[0]] + possible_sequence)
                             if possible_sequence[-1].rank != 'K':
-                                discard_options.append(possible_sequence + [self.cards[0]])
-                            # break
+                                discard_options.append(possible_sequence + [jokers_left[0]])
 
                         j += 1
 
@@ -190,8 +190,8 @@ class Player:
         if self.win_streak == 3:
             self.win_streak = 0
             print(f'{self.name} won 3 times in a row. -5 points')
-            print(f'{self.name}: {self.points} - 5 = {self.points - 5}')
             self.points -= 5
+            print(f'{self.name}: {self.points + 5} - 5 = {self.points}')
 
 
     def __str__(self) -> str:
