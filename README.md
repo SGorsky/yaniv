@@ -1,9 +1,7 @@
 # Yaniv
 
-Yaniv is a draw-and-discard card game, popular in Israel, where the aim is to hold the
-lowest-value hand. Its name is said to come from one of two backpackers, Yaniv and Asaf,
-who made it up on long train and bus journeys in Asia; a very similar game in Nepal is
-called Jhyap.
+Yaniv is a draw-and-discard card game, where the aim is to hold the lowest-value hand.
+A very similar game in Nepal is called Jhyap.
 
 **Play it online: https://yaniv-5but.onrender.com/**
 
